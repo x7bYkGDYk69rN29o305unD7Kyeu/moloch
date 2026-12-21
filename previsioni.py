@@ -81,7 +81,11 @@ def links(url):
 
 def find_latest_run():
     """Run più recente con tutte le cartelle necessarie già popolate."""
-    runs = sorted((u for u in links(ROOT) if re.search(r"/\d{10}/$", u)), reverse=True)
+    try:
+        runs = sorted((u for u in links(ROOT) if re.search(r"/\d{10}/$", u)), reverse=True)
+    except requests.RequestException as e:
+        print(f"::warning::MeteoHub non raggiungibile: {e}")
+        runs = []
     for run_url in runs:
         try:
             ok = all(any(not x.endswith("/") for x in links(run_url + f + "/")) for f in FOLDERS)
@@ -90,7 +94,17 @@ def find_latest_run():
         if ok:
             return run_url
         print(f"{run_url.split('/')[-2]}: incompleto, provo il precedente")
-    raise SystemExit("Nessun run completo trovato")
+
+    # niente da scaricare: avviso ed uscita senza errore
+    try:
+        with open(LATEST, encoding="utf-8") as fh:
+            last = datetime.strptime(json.load(fh)["model_run"], "%Y-%m-%dT%H:%M:%SZ")
+        ore = (datetime.now(timezone.utc) - last.replace(tzinfo=timezone.utc)).total_seconds() / 3600
+    except (OSError, KeyError, ValueError):
+        ore = None
+    print(f"::warning::Nessun run completo trovato (ultimo salvato: "
+          f"{'sconosciuto' if ore is None else f'{ore:.0f} ore fa'})")
+    raise SystemExit(0)
 
 
 def g(h, k):
